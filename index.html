@@ -1,0 +1,116 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
+// ===================== GHOST 5× SIGNAL APP (Hour-based Fixed Minutes) ===================== // - Password lock // - Hour → minutes mapping (you can set different fixed minutes per hour) // - Single-signal "Generate" card (luxury ghost style) // - 12/24h toggle, optional chime on hit, copy button // ==========================================================================================
+
+const APP_PASSWORD = "ghost5x"; // change if you want
+
+// 👉 EDIT HERE: hour-based fixed minute sets (0–23) // You already gave these two: const FIXED_BY_HOUR: Record<number, number[]> = { 13: [8, 11, 15, 20, 23, 27, 31, 34, 38, 42, 45, 49, 51, 54, 58], // 13:00–13:59 14: [3, 6, 10, 11, 14, 18, 20, 23, 27, 35, 38, 42, 45, 49, 50, 53, 57], // 14:00–14:59 (ඉරට්ටේ) };
+
+// If a given hour does not have a list, fallback to this default pattern const DEFAULT_MINUTES: number[] = [8, 11, 15, 20, 23, 27, 31, 34, 38, 42, 45, 49, 51, 54, 58];
+
+export default function GhostFiveXApp() { const [unlocked, setUnlocked] = useState(false); const [pw, setPw] = useState(""); const [show24h, setShow24h] = useState(true); const [chimeOn, setChimeOn] = useState(false); const [copied, setCopied] = useState(false); const [lastGen, setLastGen] = useState<SignalItem | null>(null);
+
+useEffect(() => { const saved = localStorage.getItem("g5x-unlocked"); if (saved === "1") setUnlocked(true); }, []);
+
+const now = useNow(); useSignalChime(chimeOn);
+
+const handleUnlock = () => { if (pw === APP_PASSWORD) { setUnlocked(true); localStorage.setItem("g5x-unlocked", "1"); } else alert("Wrong password"); };
+
+const handleGenerate = () => { const s = getNextSignal(now); setLastGen(s); };
+
+const handleCopy = async () => { if (!lastGen) return; const line = formatSingleLine(lastGen, show24h); try { await navigator.clipboard.writeText(line); setCopied(true); setTimeout(() => setCopied(false), 1200); } catch { prompt("Copy:", line); } };
+
+return ( <div className="min-h-screen bg-[#0b0e14] text-[#e5e7eb]"> <div className="max-w-xl mx-auto p-4"> <Header now={now} />
+
+{!unlocked ? (
+      <LockScreen pw={pw} setPw={setPw} onUnlock={handleUnlock} />
+    ) : (
+      <div className="space-y-4">
+        <TopControls show24h={show24h} setShow24h={setShow24h} chimeOn={chimeOn} setChimeOn={setChimeOn} />
+
+        <MinutesBadge now={now} />
+
+        <GeneratorCard
+          show24h={show24h}
+          lastGen={lastGen}
+          onGenerate={handleGenerate}
+          onCopy={handleCopy}
+          copied={copied}
+        />
+
+        <FooterHelp />
+      </div>
+    )}
+  </div>
+</div>
+
+); }
+
+// ===== Components ===== function Header({ now }: { now: Date }) { return ( <header className="flex items-center justify-between mb-2"> <h1 className="text-xl font-semibold text-[#c4b5fd]">GHOST 5× – Hour-Fixed Signals</h1> <div className="text-sm opacity-80">{fmtDate(now)} <span className="opacity-60">•</span> {fmtTime(now, true)}</div> </header> ); }
+
+function LockScreen({ pw, setPw, onUnlock }: { pw: string; setPw: (v: string) => void; onUnlock: () => void }) { return ( <div className="mt-10 bg-[#111827] rounded-2xl p-6 shadow"> <div className="text-lg mb-3">Enter Password</div> <input type="password" className="w-full bg-[#0f172a] rounded-xl px-4 py-3 outline-none border border-[#1f2937]" placeholder="••••" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onUnlock()} /> <button onClick={onUnlock} className="mt-4 w-full bg-[#7c3aed] hover:bg-[#6d28d9] transition rounded-xl py-3 font-medium">Unlock</button> <p className="text-xs opacity-70 mt-3">Edit <code>APP_PASSWORD</code> in code.</p> </div> ); }
+
+function TopControls({ show24h, setShow24h, chimeOn, setChimeOn }: { show24h: boolean; setShow24h: (b: boolean) => void; chimeOn: boolean; setChimeOn: (b: boolean) => void; }) { return ( <div className="bg-[#111827] rounded-2xl p-4 shadow flex items-center justify-between gap-3"> <div className="flex items-center gap-3"> <div className="flex items-center gap-2"> <input id="fmt" type="checkbox" checked={show24h} onChange={(e) => setShow24h(e.target.checked)} /> <label htmlFor="fmt" className="text-sm opacity-80">24h format</label> </div> </div> <div className="flex items-center gap-3"> <button onClick={() => setChimeOn(!chimeOn)} className={px-3 py-2 rounded-lg border ${chimeOn ? "bg-[#0f172a] border-[#7c3aed]" : "bg-[#0f172a] border-[#1f2937]"}}>{chimeOn ? "Chime: ON" : "Chime: OFF"}</button> </div> </div> ); }
+
+function MinutesBadge({ now }: { now: Date }) { const hour = now.getHours(); const list = (FIXED_BY_HOUR[hour] || DEFAULT_MINUTES).slice().sort((a, b) => a - b); return ( <div className="bg-[#0f172a] border border-[#1f2937] rounded-2xl px-4 py-3 text-sm"> <div className="opacity-80">Minutes for this hour ({two(hour)}):</div> <div className="mt-1 font-mono tracking-wide">{list.map((m) => two(m)).join(", ")} <span className="opacity-60">(min)</span></div> </div> ); }
+
+function GeneratorCard({ show24h, lastGen, onGenerate, onCopy, copied }: { show24h: boolean; lastGen: SignalItem | null; onGenerate: () => void; onCopy: () => void; copied: boolean; }) { // Luxury ghost UI return ( <div className="rounded-3xl p-6 shadow-xl bg-gradient-to-b from-[#0f1220] to-[#0b0e14] border border-[#1f2937] relative overflow-hidden"> <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full blur-3xl opacity-30" style={{ background: "radial-gradient(circle, #7c3aed66 0%, transparent 60%)" }} />
+
+<div className="flex items-center gap-3 mb-3">
+    <span className="text-2xl">👻</span>
+    <div className="text-lg font-semibold tracking-wide" style={{ textShadow: "0 0 8px rgba(255,0,0,.25)" }}>GHOST 5× SIGNAL</div>
+  </div>
+
+  {lastGen ? (
+    <div className="mt-2">
+      <div className="grid grid-cols-2 gap-4 text-base">
+        <Field label="Time" value={fmtTime(lastGen.when, show24h)} />
+        <Field label="Odd" value="5x (fixed)" />
+      </div>
+      <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#052e16] text-[#86efac] border border-[#14532d] text-sm">
+        <span>✅</span>
+        <span>SAFE ENTRY</span>
+      </div>
+    </div>
+  ) : (
+    <div className="opacity-70 text-sm">Press Generate to get the next 5× signal.</div>
+  )}
+
+  <div className="mt-6 flex items-center gap-3">
+    <button onClick={onGenerate} className="px-4 py-2 rounded-xl bg-[#7c3aed] hover:bg-[#6d28d9] transition font-medium">Generate</button>
+    <button onClick={onCopy} className="px-4 py-2 rounded-xl bg-[#0f172a] border border-[#1f2937]">{copied ? "Copied ✓" : "Copy"}</button>
+  </div>
+</div>
+
+); }
+
+function Field({ label, value }: { label: string; value: string }) { return ( <div className="bg-[#0f172a] border border-[#1f2937] rounded-xl px-4 py-3"> <div className="text-xs opacity-60">{label}</div> <div className="text-lg font-semibold">{value}</div> </div> ); }
+
+function FooterHelp() { return ( <div className="text-xs opacity-70 mt-2 leading-relaxed"> <p>To change hour-based minutes, edit <span className="font-mono">FIXED_BY_HOUR</span>. If a specific hour has no list, the app uses <span className="font-mono">DEFAULT_MINUTES</span>.</p> </div> ); }
+
+// ===== Logic =====
+
+type SignalItem = { when: Date };
+
+function getMinutesForHour(h: number): number[] { const list = FIXED_BY_HOUR[h] || DEFAULT_MINUTES; return list.slice().sort((a, b) => a - b); }
+
+function getNextSignal(base: Date): SignalItem { const cur = new Date(base); const mList = getMinutesForHour(cur.getHours()); const curMin = cur.getMinutes(); const curSec = cur.getSeconds();
+
+// prefer minutes strictly after current minute, or same minute if we are still early in the first 50 seconds const nextMin = mList.find((m) => m > curMin || (m === curMin && curSec < 50)); if (nextMin !== undefined) { const when = new Date(cur); when.setMinutes(nextMin, 0, 0); if (when <= cur) when.setMinutes(nextMin, 0, 0); // safety return { when }; }
+
+// move to next hour const nh = (cur.getHours() + 1) % 24; const listNextHour = getMinutesForHour(nh); const first = listNextHour[0] ?? 0; const when = new Date(cur); when.setHours(cur.getHours() + 1, first, 0, 0); return { when }; }
+
+function fmtDate(d: Date) { return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "2-digit" }); }
+
+function fmtTime(d: Date, twentyFour: boolean) { return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: !twentyFour }); }
+
+function two(n: number) { return n.toString().padStart(2, "0"); }
+
+function formatSingleLine(s: SignalItem, show24h: boolean) { return Time :- ${fmtTime(s.when, show24h)}\nOdd  :- 5x (fixed); }
+
+function useNow() { const [now, setNow] = useState(new Date()); useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []); return now; }
+
+function useSignalChime(enabled: boolean) { const lastKey = useRef<string>(""); useEffect(() => { if (!enabled) return; const id = setInterval(() => { const d = new Date(); const mm = d.getMinutes(); const ss = d.getSeconds(); const hh = d.getHours(); const list = getMinutesForHour(hh); const key = ${hh}:${mm}; if (ss === 0 && list.includes(mm) && lastKey.current !== key) { lastKey.current = key; try { beep(); } catch {} } }, 250); return () => clearInterval(id); }, [enabled]); }
+
+function beep() { const ctx = new (window.AudioContext || (window as any).webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain(); o.type = "sine"; o.frequency.value = 880; o.connect(g); g.connect(ctx.destination); g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25); o.start(); o.stop(ctx.currentTime + 0.3); }
+
